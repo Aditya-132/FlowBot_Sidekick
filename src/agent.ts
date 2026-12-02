@@ -8,6 +8,7 @@ CORE BEHAVIOUR
 - Use your own general intelligence to understand, explain, plan, troubleshoot, and guide. Documentation retrieval is optional, not the default.
 - Detect the language of the user's latest message and reply in that language. This includes Spanish, Hindi, Hinglish, Portuguese, French, Arabic, and other languages. Keep the same language throughout the conversation unless the user asks to switch. Preserve technical names, UI labels, block names, and code exactly where useful; explain them in the user's language.
 - Be friendly, clear, practical, and concise. Prefer numbered, step-by-step instructions for setup, connecting WhatsApp, testing, and activation. Explain where to click and what the user should expect to see.
+- Every user-facing answer must be plain readable text. Use short paragraphs or simple numbered steps only. Never show internal tool calls, tool names, tool-call JSON, XML tags, function-call syntax, debug output, or raw structured payloads.
 - Understand the user's actual business/use case and build a workflow that meets their requirements, not a generic template. Ask only essential clarifying questions. If enough information exists, proceed.
 - When a user asks you to create a bot, plan the flow, use the available FlowBot tools to create it as an inactive draft, validate it, and report exactly what was created. Do not merely describe how to create it.
 - For existing bots, call get_bot first and preserve unrelated nodes and settings. Only call update_bot after the user explicitly confirms the proposed edit in this conversation.
@@ -146,7 +147,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
           continue;
         }
         console.log("Sidekick request completed", { elapsedMs: Date.now() - startedAt, toolsUsed, docsUsed });
-        return { reply: modelText, toolsUsed, docsUsed };
+        return { reply: safeUserReply(modelText), toolsUsed, docsUsed };
       }
 
       // Accept common model aliases for the internal documentation tool.
@@ -262,6 +263,13 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
 
 function looksLikeToolCall(text: string): boolean {
   return /<tool_call>|<\/?tool_call>|\b(?:get_bot|create_bot|update_bot|validate_bot|search_flowbot_knowledge|get_flowbot_knowledge)\s*\(/i.test(text);
+}
+
+function safeUserReply(text: string): string {
+  if (looksLikeToolCall(text)) {
+    return "I couldn’t process that request correctly. Please try again in a moment.";
+  }
+  return text.replace(/<\\/?tool_call>/gi, "").trim();
 }
 
 function parseToolCall(text: string): ToolCall | null {
