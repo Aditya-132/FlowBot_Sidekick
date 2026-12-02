@@ -261,17 +261,17 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
 }
 
 function looksLikeToolCall(text: string): boolean {
-  return /<tool_call>|<\\/?tool_call>|\\b(?:get_bot|create_bot|update_bot|validate_bot|search_flowbot_knowledge|get_flowbot_knowledge)\\s*\\(/i.test(text);
+  return /<tool_call>|<\/?tool_call>|\b(?:get_bot|create_bot|update_bot|validate_bot|search_flowbot_knowledge|get_flowbot_knowledge)\s*\(/i.test(text);
 }
 
 function parseToolCall(text: string): ToolCall | null {
   // Accept standard JSON, XML-wrapped JSON, and Granite's parenthesized tool syntax.
   const cleaned = text.trim()
-    .replace(/<\\/?tool_call>/gi, "")
-    .replace(/^\\`\\`\\`(?:json)?/i, "")
-    .replace(/\\`\\`\\`$/i, "")
+    .replace(/<\/?tool_call>/gi, "")
+    .replace(/^\`\`\`(?:json)?/i, "")
+    .replace(/\`\`\`$/i, "")
     .trim();
-  const legacy = cleaned.match(/^\\(?\\s*([A-Za-z_][\\w.-]*)\\s*(\\{[\\s\\S]*\\})\\s*\\)?$/);
+  const legacy = cleaned.match(/^\(?\s*([A-Za-z_][\w.-]*)\s*(\{[\s\S]*\})\s*\)?$/);
   const candidates = legacy
     ? [JSON.stringify({ name: legacy[1], arguments: safeParseObject(legacy[2]) }), cleaned]
     : [cleaned];
