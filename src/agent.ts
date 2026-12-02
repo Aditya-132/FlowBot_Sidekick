@@ -26,8 +26,8 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       input.page ? `Current page: ${input.page}` : "",
       input.flowId ? `Selected flow ID: ${input.flowId}` : "",
       input.selectedBlockId ? `Selected block ID: ${input.selectedBlockId}` : "",
-      knowledge ? `RETRIEVED FLOWBOT KNOWLEDGE:\\n${knowledge}` : "No matching indexed knowledge was found.",
-    ].filter(Boolean).join("\\n\\n");
+      knowledge ? `RETRIEVED FLOWBOT KNOWLEDGE:\n${knowledge}` : "No matching indexed knowledge was found.",
+    ].filter(Boolean).join("\n\n");
 
     const history = (input.history || []).slice(-10).map(x => ({ role: x.role === "tool" ? "assistant" : x.role, content: x.content }));
     const tools = await mcp.listTools();
@@ -35,8 +35,8 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       name: t.name, description: t.description || "", inputSchema: t.inputSchema,
     }));
     const messages: Array<{ role: string; content: string }> = [
-      { role: "system", content: TOOL_POLICY + "\\n\\nUSER CONTEXT:\\n" + context + "\\n\\nAVAILABLE TOOLS:\\n" + JSON.stringify(toolDescriptions) +
-        "\\nWhen a tool is needed, respond with exactly one JSON object: {\\"tool\\":\\"tool_name\\",\\"arguments\\":{...},\\"reason\\":\\"...\\"}. Otherwise answer normally." },
+      { role: "system", content: TOOL_POLICY + "\n\nUSER CONTEXT:\n" + context + "\n\nAVAILABLE TOOLS:\n" + JSON.stringify(toolDescriptions) +
+        "\nWhen a tool is needed, respond with exactly one JSON object: {\"tool\":\"tool_name\",\"arguments\":{...},\"reason\":\"...\"}. Otherwise answer normally." },
       ...history,
       { role: "user", content: input.message },
     ];
@@ -54,9 +54,9 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       const allowed = new Set(tools.tools.map(t => t.name));
       if (!allowed.has(call.tool)) return { reply: "I tried to use a tool that FlowBot did not expose. No changes were made.", toolsUsed: [] };
       const result = await mcp.callTool(call.tool, call.arguments);
-      const toolText = (result.content || []).map((item: any) => item.type === "text" ? item.text : "").filter(Boolean).join("\\n");
+      const toolText = (result.content || []).map((item: any) => item.type === "text" ? item.text : "").filter(Boolean).join("\n");
       messages.push({ role: "assistant", content: text });
-      messages.push({ role: "user", content: `Tool result for ${call.tool}:\\n${toolText}\\nContinue and answer the user. If another tool is needed, return one JSON tool-call object.` });
+      messages.push({ role: "user", content: `Tool result for ${call.tool}:\n${toolText}\nContinue and answer the user. If another tool is needed, return one JSON tool-call object.` });
       if (result.isError) {
         messages.push({ role: "user", content: "The tool returned an error. Explain it; do not claim the operation succeeded." });
       }
@@ -68,7 +68,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
 }
 
 function parseToolCall(text: string): { tool: string; arguments: Record<string, unknown> } | null {
-  const trimmed = text.trim().replace(/^\x60{3}(?:json)?/i, "").replace(/\x60{3}$/i, "").trim();
+  const trimmed = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
   if (!trimmed.startsWith("{")) return null;
   try {
     const value = JSON.parse(trimmed);
