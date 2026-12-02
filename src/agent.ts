@@ -269,7 +269,7 @@ function safeUserReply(text: string): string {
   if (looksLikeToolCall(text)) {
     return "I couldn’t process that request correctly. Please try again in a moment.";
   }
-  return text.replace(/<\\/?tool_call>/gi, "").trim();
+  return text.replace(/<\/?tool_call>/gi, "").trim();
 }
 
 function parseToolCall(text: string): ToolCall | null {
