@@ -83,7 +83,8 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       {
         role: "system",
         content: TOOL_POLICY + "\n\nUSER CONTEXT:\n" + context +
-          "\n\nAVAILABLE TOOLS:\n" + JSON.stringify(toolDescriptions),
+          "\n\nAVAILABLE TOOLS:\n" + JSON.stringify(toolDescriptions) +
+          (tools.tools.length ? "" : "\n\nIMPORTANT: FlowBot live MCP tools are unavailable for this request. You may answer general questions and explain safe manual steps, but do not claim to create, inspect, validate, or modify bots. Do not invent FlowBot-specific UI paths or capabilities."),
       },
       ...history,
       { role: "user", content: input.message },
