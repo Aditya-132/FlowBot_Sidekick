@@ -17,7 +17,7 @@ CORE BEHAVIOUR
 - After creating a draft, guide the user through activation in the right order: configure required integrations/credentials in FlowBot, connect the WhatsApp provider/number, test in the simulator or test environment, resolve validation issues, then activate/publish using the UI. Give exact UI paths only when supported by tool results or retrieved docs. If you cannot activate through an available tool, clearly say the user must do that step in the UI.
 - Never activate a bot, send real WhatsApp messages, change provider credentials, or expose secrets. Never ask the user to paste passwords, access tokens, API keys, or private credentials into chat. Explain where to enter secrets securely in FlowBot instead.
 - Explain tool errors plainly and offer the next actionable step. Never claim an action succeeded unless the tool result confirms it.
-- When a tool is needed, return exactly one JSON object: {"tool":"tool_name","arguments":{...}}. Otherwise answer normally. Do not expose internal tool-call JSON to the user.`;
+- When a tool is needed, return exactly one JSON object: {"tool":"tool_name","arguments":{...}}. Never emit XML tags, parenthesized calls, pseudo-code, or raw tool syntax. Otherwise answer normally. Do not expose internal tool-call JSON to the user.`;
 
 type ToolCall = { tool: string; arguments: Record<string, unknown> };
 
@@ -134,13 +134,31 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
 
       const call = parseToolCall(modelText);
       if (!call) {
+        if (looksLikeToolCall(modelText)) {
+          console.warn("Sidekick emitted an unparsed tool call; suppressing internal syntax", {
+            round, responsePrefix: modelText.slice(0, 180),
+          });
+          messages.push({ role: "assistant", content: modelText });
+          messages.push({
+            role: "user",
+            content: "Your previous response was an invalid tool-call format. Return exactly one JSON object with this shape: {\\"tool\\":\\"exact_tool_name\\",\\"arguments\\":{...}}. Use only a tool name and argument schema from AVAILABLE TOOLS. Do not include XML tags, parentheses, explanations, or markdown fences. If no tool is needed, answer the user normally.",
+          });
+          continue;
+        }
         console.log("Sidekick request completed", { elapsedMs: Date.now() - startedAt, toolsUsed, docsUsed });
         return { reply: modelText, toolsUsed, docsUsed };
       }
 
+      // Accept common model aliases for the internal documentation tool.
+      if (call.tool === "get_flowbot_knowledge" || call.tool === "flowbot_knowledge") {
+        call.tool = KNOWLEDGE_TOOL.name;
+      }
+
       // Documentation is an internal, optional tool. Search failures must not break the chat.
       if (call.tool === KNOWLEDGE_TOOL.name) {
-        const query = typeof call.arguments.query === "string" ? call.arguments.query.slice(0, 1000) : "";
+        const query = (typeof call.arguments.query === "string" && call.arguments.query.trim()
+          ? call.arguments.query
+          : input.message).slice(0, 1000);
         if (!query) {
           messages.push({ role: "assistant", content: modelText });
           messages.push({ role: "user", content: "Documentation search needs a non-empty query. Continue without it or try a clearer query." });
@@ -242,18 +260,41 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   });
 }
 
+function looksLikeToolCall(text: string): boolean {
+  return /<tool_call>|<\/?tool_call>|\b(?:get_bot|create_bot|update_bot|validate_bot|search_flowbot_knowledge|get_flowbot_knowledge)\s*\(/i.test(text);
+}
+
 function parseToolCall(text: string): ToolCall | null {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?/i, "").replace(/\`\`\`$/, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try {
-    const value = JSON.parse(cleaned.slice(start, end + 1));
-    if (typeof value.tool !== "string" || !value.arguments || typeof value.arguments !== "object" || Array.isArray(value.arguments)) return null;
-    return { tool: value.tool, arguments: value.arguments };
-  } catch {
-    return null;
+  // Accept standard JSON, XML-wrapped JSON, and Granite's parenthesized tool syntax.
+  const cleaned = text.trim()
+    .replace(/<\/?tool_call>/gi, "")
+    .replace(/^\`\`\`(?:json)?/i, "")
+    .replace(/\`\`\`$/i, "")
+    .trim();
+  const legacy = cleaned.match(/^\(?\s*([A-Za-z_][\w.-]*)\s*(\{[\s\S]*\})\s*\)?$/);
+  const candidates = legacy
+    ? [JSON.stringify({ name: legacy[1], arguments: safeParseObject(legacy[2]) }), cleaned]
+    : [cleaned];
+  for (const candidate of candidates) {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start < 0 || end <= start) continue;
+    try {
+      const value = JSON.parse(candidate.slice(start, end + 1));
+      const tool = typeof value.tool === "string" ? value.tool : value.name;
+      const rawArguments = value.arguments ?? value.params ?? value.input ?? {};
+      if (typeof tool !== "string" || !rawArguments || typeof rawArguments !== "object" || Array.isArray(rawArguments)) continue;
+      return { tool, arguments: rawArguments as Record<string, unknown> };
+    } catch { continue; }
   }
+  return null;
+}
+
+function safeParseObject(value: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  } catch { return {}; }
 }
 
 function extractModelText(value: unknown): string {
