@@ -43,7 +43,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
 
     const maxRounds = Math.max(1, Math.min(7, Number(env.MAX_TOOL_ROUNDS || 5)));
     for (let round = 0; round < maxRounds; round++) {
-      const response = await env.AI.run(env.LLM_MODEL || "@cf/meta/llama-3.1-8b-instruct", {
+      const response = await env.AI.run(env.LLM_MODEL || "@cf/zai-org/glm-4.7-flash", {
         messages, max_tokens: 1200, temperature: 0.2,
       });
       const text = typeof response === "object" && response && "response" in response
