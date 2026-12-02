@@ -2,6 +2,7 @@ name = "flowbot-sidekick"
 main = "src/index.ts"
 compatibility_date = "2026-11-30"
 compatibility_flags = ["nodejs_compat"]
+account_id = "3bf044146da6bc3b022c63931252962e"
 
 [vars]
 APP_ENV = "production"
@@ -17,7 +18,7 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "flowbot-sidekick"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "7f58dd7b-153d-4277-a5ec-daee4f52b12f"
 migrations_dir = "migrations"
 
 # Set secrets with:
