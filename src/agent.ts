@@ -42,8 +42,24 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
   const toolsUsed: string[] = [];
   const docsUsed: string[] = [];
   try {
-    // Model-first: discover live product tools, but do not block every turn on D1/RAG.
-    const tools = await mcp.listTools();
+    // Keep enough headroom for the model response before the upstream request is canceled.
+    const requestBudgetMs = 44000;
+    const remainingMs = () => Math.max(0, requestBudgetMs - (Date.now() - startedAt));
+    let tools: Awaited<ReturnType<typeof mcp.listTools>> | { tools: [] } = { tools: [] };
+    const discoveryStartedAt = Date.now();
+    console.log("Sidekick MCP discovery started");
+    try {
+      tools = await withTimeout(mcp.listTools(), Math.min(8000, remainingMs()), "MCP tool discovery");
+      console.log("Sidekick MCP discovery completed", {
+        elapsedMs: Date.now() - discoveryStartedAt,
+        toolCount: tools.tools.length,
+      });
+    } catch (error) {
+      console.warn("Sidekick MCP discovery unavailable; continuing without FlowBot actions", {
+        elapsedMs: Date.now() - discoveryStartedAt,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     const context = [
       `Authenticated FlowBot user ID: ${auth.userId}`,
       input.page ? `Current page: ${input.page}` : "",
@@ -75,13 +91,36 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
 
     const maxRounds = Math.max(1, Math.min(6, Number(env.MAX_TOOL_ROUNDS || 5)));
     for (let round = 0; round < maxRounds; round++) {
-      const response = await env.AI.run(env.LLM_MODEL || "@cf/zai-org/glm-4.7-flash", {
-        messages,
-        max_tokens: 1100,
-        temperature: 0.2,
-        chat_template_kwargs: { enable_thinking: false },
-        reasoning_effort: null,
-      });
+      const aiStartedAt = Date.now();
+      const aiBudget = Math.min(18000, remainingMs());
+      if (aiBudget < 1500) {
+        console.warn("Sidekick request budget exhausted before model call", { round, elapsedMs: Date.now() - startedAt });
+        return {
+          reply: "This request is taking longer than expected, so I stopped safely before the connection timed out. Please send the request once more.",
+          toolsUsed, docsUsed,
+        };
+      }
+      console.log("Sidekick model request started", { round, timeoutMs: aiBudget });
+      let response: unknown;
+      try {
+        response = await withTimeout(env.AI.run(env.LLM_MODEL || "@cf/zai-org/glm-4.7-flash", {
+          messages,
+          max_tokens: 1100,
+          temperature: 0.2,
+          chat_template_kwargs: { enable_thinking: false },
+          reasoning_effort: null,
+        }), aiBudget, "AI model request");
+        console.log("Sidekick model request completed", { round, elapsedMs: Date.now() - aiStartedAt });
+      } catch (error) {
+        console.error("Sidekick model request failed", {
+          round, elapsedMs: Date.now() - aiStartedAt,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return {
+          reply: "I'm having trouble reaching the AI model right now. Please try again in a moment.",
+          toolsUsed, docsUsed,
+        };
+      }
       const modelText = extractModelText(response);
       if (!modelText) {
         console.error("Sidekick model returned no visible text", {
@@ -140,7 +179,31 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         };
       }
 
-      const result = await mcp.callTool(call.tool, call.arguments);
+      const toolStartedAt = Date.now();
+      const toolBudget = Math.min(12000, remainingMs());
+      if (toolBudget < 1500) {
+        return {
+          reply: "I ran out of safe time while preparing that action, so I did not start it. Please ask me to continue.",
+          toolsUsed, docsUsed,
+        };
+      }
+      console.log("Sidekick MCP tool call started", { tool: call.tool, timeoutMs: toolBudget });
+      let result: Awaited<ReturnType<typeof mcp.callTool>>;
+      try {
+        result = await withTimeout(mcp.callTool(call.tool, call.arguments), toolBudget, `MCP tool ${call.tool}`);
+        console.log("Sidekick MCP tool call completed", { tool: call.tool, elapsedMs: Date.now() - toolStartedAt });
+      } catch (error) {
+        console.error("Sidekick MCP tool call failed", {
+          tool: call.tool, elapsedMs: Date.now() - toolStartedAt,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        messages.push({ role: "assistant", content: modelText });
+        messages.push({
+          role: "user",
+          content: `The FlowBot tool ${call.tool} timed out or failed. No successful action is confirmed. Explain this clearly in the user's language and offer a safe next step; do not claim it worked.`,
+        });
+        continue;
+      }
       toolsUsed.push(call.tool);
       const toolText = (result.content || [])
         .map((item: any) => item.type === "text" ? item.text : "")
@@ -167,6 +230,17 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
   } finally {
     await mcp.close().catch(() => {});
   }
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  if (timeoutMs <= 0) return Promise.reject(new Error(`${label} skipped: request time budget exhausted`));
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+    promise.then(
+      value => { clearTimeout(timer); resolve(value); },
+      error => { clearTimeout(timer); reject(error); },
+    );
+  });
 }
 
 function parseToolCall(text: string): ToolCall | null {
