@@ -138,9 +138,16 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         return { reply: modelText, toolsUsed, docsUsed };
       }
 
+      // Accept common model aliases for the internal documentation tool.
+      if (call.tool === "get_flowbot_knowledge" || call.tool === "flowbot_knowledge") {
+        call.tool = KNOWLEDGE_TOOL.name;
+      }
+
       // Documentation is an internal, optional tool. Search failures must not break the chat.
       if (call.tool === KNOWLEDGE_TOOL.name) {
-        const query = typeof call.arguments.query === "string" ? call.arguments.query.slice(0, 1000) : "";
+        const query = (typeof call.arguments.query === "string" && call.arguments.query.trim()
+          ? call.arguments.query
+          : input.message).slice(0, 1000);
         if (!query) {
           messages.push({ role: "assistant", content: modelText });
           messages.push({ role: "user", content: "Documentation search needs a non-empty query. Continue without it or try a clearer query." });
@@ -243,14 +250,21 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
 }
 
 function parseToolCall(text: string): ToolCall | null {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?/i, "").replace(/\`\`\`$/, "").trim();
+  // Models may wrap calls in XML-like tags or Markdown fences.
+  const cleaned = text.trim()
+    .replace(/<\/?tool_call>/gi, "")
+    .replace(/^\`\`\`(?:json)?/i, "")
+    .replace(/\`\`\`$/i, "")
+    .trim();
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   try {
     const value = JSON.parse(cleaned.slice(start, end + 1));
-    if (typeof value.tool !== "string" || !value.arguments || typeof value.arguments !== "object" || Array.isArray(value.arguments)) return null;
-    return { tool: value.tool, arguments: value.arguments };
+    const tool = typeof value.tool === "string" ? value.tool : value.name;
+    const rawArguments = value.arguments ?? value.params ?? value.input ?? {};
+    if (typeof tool !== "string" || !rawArguments || typeof rawArguments !== "object" || Array.isArray(rawArguments)) return null;
+    return { tool, arguments: rawArguments as Record<string, unknown> };
   } catch {
     return null;
   }
