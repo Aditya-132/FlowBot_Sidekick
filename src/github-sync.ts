@@ -1,11 +1,11 @@
 import type { Env } from "./types";
 
 const REPO = "Aditya-132/flowbot";
-const INDEXABLE = /^(README\\.md|MCP\\.md|DEPLOY\\.md|backend\\/(docs\\.js|assistant\\.js|block-catalog\\.js|engine\\.js|plugins\\/mcp\\/.*\\.js)|docs\\/.*\\.(md|mdx)|.*\\.(md|mdx))$/i;
+const INDEXABLE = /^(README\.md|MCP\.md|DEPLOY\.md|backend\/(docs\.js|assistant\.js|block-catalog\.js|engine\.js|plugins\/mcp\/.*\.js)|docs\/.*\.(md|mdx)|.*\.(md|mdx))$/i;
 
 function category(path: string): string {
   if (/block-catalog|assistant|engine/.test(path)) return "block-reference";
-  if (/MCP|plugins\\/mcp/.test(path)) return "mcp";
+  if (/MCP|plugins\/mcp/.test(path)) return "mcp";
   if (/docs|README|DEPLOY/.test(path)) return "documentation";
   return "source";
 }
