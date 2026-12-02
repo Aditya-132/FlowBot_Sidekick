@@ -142,7 +142,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
           messages.push({ role: "assistant", content: modelText });
           messages.push({
             role: "user",
-            content: "Your previous response was an invalid tool-call format. Return exactly one JSON object with this shape: {\\"tool\\":\\"exact_tool_name\\",\\"arguments\\":{...}}. Use only a tool name and argument schema from AVAILABLE TOOLS. Do not include XML tags, parentheses, explanations, or markdown fences. If no tool is needed, answer the user normally.",
+            content: `Your previous response was an invalid tool-call format. Return exactly one JSON object with this shape: {"tool":"exact_tool_name","arguments":{...}}. Use only a tool name and argument schema from AVAILABLE TOOLS. Do not include XML tags, parentheses, explanations, or markdown fences. If no tool is needed, answer the user normally.`,
           });
           continue;
         }
@@ -269,7 +269,7 @@ function safeUserReply(text: string): string {
   if (looksLikeToolCall(text)) {
     return "I couldn’t process that request correctly. Please try again in a moment.";
   }
-  return text.replace(/<\\/?tool_call>/gi, "").trim();
+  return text.replace(/<\/?tool_call>/gi, "").trim();
 }
 
 function parseToolCall(text: string): ToolCall | null {
