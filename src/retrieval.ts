@@ -1,7 +1,7 @@
 import type { Env, RetrievedDocument } from "./types";
 
 function safeFtsQuery(query: string): string {
-  return query.toLowerCase().replace(/[^\\p{L}\\p{N}_\\s-]/gu, " ").trim().split(/\\s+/).filter(Boolean).slice(0, 12).map(x => `"${x.replace(/"/g, '""')}"`).join(" OR ");
+  return query.toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, " ").trim().split(/\s+/).filter(Boolean).slice(0, 12).map(x => `"${x.replace(/"/g, '""')}"`).join(" OR ");
 }
 
 export async function retrieveKnowledge(env: Env, query: string, limit = 6): Promise<RetrievedDocument[]> {
@@ -31,10 +31,10 @@ export async function buildKnowledgeContext(env: Env, query: string): Promise<st
   let used = 0;
   const sections: string[] = [];
   for (const doc of docs) {
-    const section = `[Source: ${doc.sourcePath} | ${doc.title}]\\n${doc.content}`;
+    const section = `[Source: ${doc.sourcePath} | ${doc.title}]\n${doc.content}`;
     if (used + section.length > maxChars) continue;
     sections.push(section);
     used += section.length;
   }
-  return sections.join("\\n\\n---\\n\\n");
+  return sections.join("\n\n---\n\n");
 }
