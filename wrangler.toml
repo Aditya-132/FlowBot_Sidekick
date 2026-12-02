@@ -7,7 +7,7 @@ account_id = "3bf044146da6bc3b022c63931252962e"
 [vars]
 APP_ENV = "production"
 FLOWBOT_MCP_URL = "https://flochatbot.com/mcp"
-LLM_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+LLM_MODEL = "@cf/zai-org/glm-4.7-flash"
 EMBEDDING_MODEL = "@cf/baai/bge-small-en-v1.5"
 MAX_TOOL_ROUNDS = "5"
 MAX_CONTEXT_CHARS = "18000"
