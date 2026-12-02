@@ -104,12 +104,10 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       console.log("Sidekick model request started", { round, timeoutMs: aiBudget, promptChars: messages.reduce((n, m) => n + m.content.length, 0), toolCount: tools.tools.length });
       let response: unknown;
       try {
-        response = await withTimeout(env.AI.run(env.LLM_MODEL || "@cf/zai-org/glm-4.7-flash", {
+        response = await withTimeout(env.AI.run(env.LLM_MODEL || "@cf/ibm-granite/granite-4.0-h-micro", {
           messages,
-          max_completion_tokens: 650,
+          max_tokens: 384,
           temperature: 0.2,
-          chat_template_kwargs: { enable_thinking: false },
-          reasoning_effort: null,
         }), aiBudget, "AI model request");
         console.log("Sidekick model request completed", { round, elapsedMs: Date.now() - aiStartedAt });
       } catch (error) {
