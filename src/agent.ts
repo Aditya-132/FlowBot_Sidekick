@@ -67,14 +67,14 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       input.selectedBlockId ? `Selected block ID: ${input.selectedBlockId}` : "",
     ].filter(Boolean).join("\n");
 
-    const history = (input.history || []).slice(-8).map(x => ({
+    const history = (input.history || []).slice(-5).map(x => ({
       role: x.role === "tool" ? "assistant" : x.role,
-      content: x.content.slice(0, 2500),
+      content: x.content.slice(0, 1600),
     }));
     const toolDescriptions = [
       ...tools.tools.map(t => ({
         name: t.name,
-        description: (t.description || "").slice(0, 700),
+        description: (t.description || "").slice(0, 450),
         inputSchema: t.inputSchema,
       })),
       KNOWLEDGE_TOOL,
@@ -93,7 +93,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
     const maxRounds = Math.max(1, Math.min(6, Number(env.MAX_TOOL_ROUNDS || 5)));
     for (let round = 0; round < maxRounds; round++) {
       const aiStartedAt = Date.now();
-      const aiBudget = Math.min(18000, remainingMs());
+      const aiBudget = Math.min(30000, remainingMs());
       if (aiBudget < 1500) {
         console.warn("Sidekick request budget exhausted before model call", { round, elapsedMs: Date.now() - startedAt });
         return {
@@ -101,12 +101,12 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
           toolsUsed, docsUsed,
         };
       }
-      console.log("Sidekick model request started", { round, timeoutMs: aiBudget });
+      console.log("Sidekick model request started", { round, timeoutMs: aiBudget, promptChars: messages.reduce((n, m) => n + m.content.length, 0), toolCount: tools.tools.length });
       let response: unknown;
       try {
         response = await withTimeout(env.AI.run(env.LLM_MODEL || "@cf/zai-org/glm-4.7-flash", {
           messages,
-          max_tokens: 1100,
+          max_completion_tokens: 650,
           temperature: 0.2,
           chat_template_kwargs: { enable_thinking: false },
           reasoning_effort: null,
