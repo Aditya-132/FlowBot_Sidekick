@@ -14,7 +14,7 @@ const corsHeaders = {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
     if (url.pathname === "/health" && request.method === "GET") {
@@ -31,12 +31,14 @@ export default {
       if (event !== "push" || payload.repository?.full_name !== "Aditya-132/flowbot" || payload.ref !== "refs/heads/main")
         return json({ ok: true, ignored: true });
       if (!payload.after || payload.deleted) return json({ ok: true, ignored: true });
-      try {
-        const result = await syncRepository(env, payload.after);
-        return json({ ok: true, commit: payload.after, ...result });
-      } catch (error) {
-        return json({ error: error instanceof Error ? error.message : "Sync failed" }, 500);
-      }
+      // Acknowledge GitHub immediately; run repository indexing after the response.
+      ctx.waitUntil(
+        syncRepository(env, payload.after).catch(async (error) => {
+          const message = error instanceof Error ? error.message.slice(0, 500) : "unknown error";
+          await env.DB.prepare("UPDATE sync_state SET last_error=? WHERE id=1").bind(message).run().catch(() => {});
+        })
+      );
+      return json({ ok: true, queued: true, commit: payload.after }, 202);
     }
 
     if (url.pathname === "/v1/chat" && request.method === "POST") {
