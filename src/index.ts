@@ -56,12 +56,12 @@ export default {
           flowId: body.flowId, selectedBlockId: body.selectedBlockId, page: body.page,
         });
         const reply = typeof result.reply === "string" ? result.reply : "";
-        const hasInternalSyntax = /<\\/?tool_call\\b|\\b(?:get_flowbot_knowledge|search_flowbot_knowledge|get_bot|create_bot|update_bot|validate_bot)\\s*\\(/i.test(reply);
+        const hasInternalSyntax = /<\/?tool_call\b|\b(?:get_flowbot_knowledge|search_flowbot_knowledge|get_bot|create_bot|update_bot|validate_bot)\s*\(/i.test(reply);
         return json({
           ...result,
           reply: hasInternalSyntax
             ? "I couldn’t process that request correctly. Please try again in a moment."
-            : reply.replace(/<\\/?tool_call\\b[^>]*>/gi, "").trim(),
+            : reply.replace(/<\/?tool_call\b[^>]*>/gi, "").trim(),
         });
       } catch (error) {
         return json({ error: error instanceof Error ? error.message : "Agent request failed" }, 502);
