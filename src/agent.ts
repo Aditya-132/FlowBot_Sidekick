@@ -46,9 +46,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       const response = await env.AI.run(env.LLM_MODEL || "@cf/zai-org/glm-4.7-flash", {
         messages, max_tokens: 1200, temperature: 0.2,
       });
-      const text = typeof response === "object" && response && "response" in response
-        ? String((response as { response?: unknown }).response || "")
-        : String(response || "");
+      const text = extractModelText(response);
       const call = parseToolCall(text);
       if (!call) return { reply: text || "I couldn't generate a response. Please try again.", toolsUsed: [] };
       const allowed = new Set(tools.tools.map(t => t.name));
@@ -75,4 +73,33 @@ function parseToolCall(text: string): { tool: string; arguments: Record<string, 
     if (typeof value.tool !== "string" || !value.arguments || typeof value.arguments !== "object") return null;
     return { tool: value.tool, arguments: value.arguments };
   } catch { return null; }
+}
+
+
+function extractModelText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return "";
+
+  const result = value as {
+    response?: unknown;
+    choices?: Array<{ message?: { content?: unknown }; text?: unknown }>;
+    output_text?: unknown;
+    content?: unknown;
+  };
+
+  if (typeof result.response === "string") return result.response;
+  if (typeof result.output_text === "string") return result.output_text;
+
+  const choice = result.choices?.[0];
+  const content = choice?.message?.content ?? choice?.text ?? result.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part: any) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part.text === "string") return part.text;
+      return "";
+    }).filter(Boolean).join("\\n");
+  }
+
+  return "";
 }
