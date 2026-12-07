@@ -131,7 +131,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         return { reply: safeUserReply(modelText), toolsUsed, docsUsed };
       }
 
-      if (call.tool === "get_flowbot_knowledge" || call.tool === "flowbot_knowledge") call.tool = "search_flowbot_knowledge";
+      if (call.tool === "flowbot_knowledge") call.tool = "get_flowbot_knowledge";
 
       if (call.tool === KNOWLEDGE_TOOL.name) {
         const query = (typeof call.arguments.query === "string" && call.arguments.query.trim() ? call.arguments.query : input.message).slice(0, 1000);
