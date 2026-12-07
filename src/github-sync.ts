@@ -3,11 +3,11 @@ import type { Env } from "./types";
 const REPO = "Aditya-132/flowbot";
 // Index user docs, AI-readable docs, MCP source and canonical block/engine sources.
 // Keep the source index broad, but never include secrets, env files or customer data.
-const INDEXABLE = /^(README\\.md|MCP\\.md|DEPLOY\\.md|llms\\.txt|llms-full\\.txt|backend\\/(docs\\.js|assistant\\.js|block-catalog\\.js|engine\\.js|plugins\\/mcp\\/.*\\.(js|md))|docs\\/.*\\.(md|mdx)|.*\\.(md|mdx))$/i;
+const INDEXABLE = /^(README\.md|MCP\.md|DEPLOY\.md|llms\.txt|llms-full\.txt|backend\/(docs\.js|assistant\.js|block-catalog\.js|engine\.js|plugins\/mcp\/.*\.(js|md))|docs\/.*\.(md|mdx)|.*\.(md|mdx))$/i;
 
 function category(path: string): string {
   if (/block-catalog|assistant|engine/.test(path)) return "block-reference";
-  if (/MCP|plugins\\/mcp/.test(path)) return "mcp";
+  if (/MCP|plugins\/mcp/.test(path)) return "mcp";
   if (/SIDEKICK|sidekick/i.test(path)) return "sidekick";
   if (/llms/.test(path)) return "ai-reference";
   if (/docs|README|DEPLOY/.test(path)) return "documentation";
