@@ -1,54 +1,79 @@
 # FlowBot Sidekick
 
-Independent AI-agent service for [FlowBot](https://github.com/Aditya-132/flowbot).
+Independent, multilingual AI agent service for [FlowBot](https://github.com/Aditya-132/flowbot).
 
-**Repository boundary:** this repository owns the Sidekick agent service, knowledge retrieval, model integration, GitHub knowledge sync and deployment. The Sidekick UI stays inside the FlowBot application. FlowBot's frontend and backend remain on Vercel.
+**Repository boundary:** this repository owns the Sidekick agent, D1 knowledge retrieval, Workers AI model integration, live FlowBot MCP client, GitHub knowledge sync and Cloudflare deployment. The Sidekick launcher/UI and authenticated gateway live in the FlowBot repository.
 
 ## Architecture
 
 ```
-FlowBot UI + Vercel backend
-        | authenticated, short-lived user assertion
-        v
+FlowBot browser UI
+  | same-origin authenticated session
+  v
+FlowBot Vercel API gateway (/api/sidekick/chat)
+  | temporary per-user MCP token + 60-second signed assertion
+  v
 Cloudflare Worker (this repository)
-  |-- D1 full-text knowledge retrieval
-  |-- Cloudflare Workers AI
-  |-- FlowBot remote MCP client (per-user bearer token)
-  |-- GitHub push webhook + repository knowledge sync
-        |
-        v
+  |-- dynamic FlowBot MCP tool discovery
+  |-- live account-scoped bot/block/docs/integration tools
+  |-- D1 FTS5 indexed docs/source as secondary context
+  |-- Workers AI multilingual agent
+  |-- GitHub push webhook -> refresh D1 knowledge index
+  v
 https://flochatbot.com/mcp
-  |-- list_bots / get_bot
-  |-- create_bot / update_bot
-  |-- validate_bot / simulate_bot
-  |-- get_flowbot_knowledge / get_block_reference
 ```
 
-The FlowBot UI is intentionally not implemented here. A later FlowBot-side change will add the launcher/chat panel and an authenticated Vercel gateway.
+The Worker does not use a global customer MCP token. Each request receives a delegated token for the signed-in FlowBot user. The browser never receives the token, assertion or service secret.
 
-## Included in this branch
+## What Sidekick can do
 
-- Cloudflare Worker routes for health, authenticated chat and knowledge status.
-- Workers AI binding and configurable model identifier.
-- D1 FTS5 knowledge retrieval with source path metadata.
-- FlowBot MCP client adapter using a delegated per-user bearer token.
-- Bounded agent tool loop and conservative create/edit policy.
-- GitHub webhook HMAC verification and repository source indexing.
-- D1 schema/migration, deployment configuration and initial test.
+- Answer FlowBot feature and setup questions in the user's language, including Hindi/Hinglish.
+- Discover all tools currently exposed by the authenticated FlowBot MCP server; tool discovery is dynamic, not a fixed list.
+- Read current block types, config fields, output ports, workflow rules and documentation from live MCP.
+- Search the repository's indexed docs/source for extra implementation context.
+- List/read the user's bots; create inactive drafts; inspect and validate workflow graphs; run safe simulations.
+- Inspect supported connected integration data exposed by MCP, such as the user's synced Shopify products.
+- Explain activation steps, while leaving activation and secret entry to the user in FlowBot.
 
-## Security contract
+Sidekick must not activate bots, send live WhatsApp messages, execute live Shopify writes, alter credentials or expose secrets. Editing an existing bot requires explicit user confirmation.
 
-The browser must never receive a FlowBot MCP token or Sidekick service secret. The FlowBot Vercel backend must authenticate the session, resolve that user's own OAuth/MCP access token, and sign a short-lived assertion:
+## Source-of-truth order
 
-`base64url(JSON({sub, exp, flowbotAccessToken})) + "." + base64url(HMAC-SHA256(secret, encodedPayload))`
+1. **Live MCP tools** are authoritative for current account data, supported block schemas, tool availability, integrations, docs and validation.
+2. **FlowBot's server-rendered docs** in `backend/docs.js` explain user-facing setup and behavior.
+3. **Canonical source files** such as `backend/block-catalog.js`, `backend/engine.js`, `backend/plugins/mcp/knowledge.js` define supported behavior and integration limits.
+4. **Sidekick D1 index** is secondary repository context. It is refreshed from FlowBot `main` push webhooks and must never be treated as a source of customer secrets, bots, orders or live state.
 
-Assertions should expire within 60 seconds. The Worker validates the signature and expiry, then uses the delegated token for that request. Never use one global MCP token for all customers. The exact gateway contract and required FlowBot-side work are in [docs/FLOWBOT_INTEGRATION.md](docs/FLOWBOT_INTEGRATION.md).
+For FlowBot-specific requests, Sidekick should call `get_flowbot_knowledge` first, then fetch the exact block/integration reference and relevant docs. It should use the indexed D1 knowledge only for additional implementation context or when live docs do not answer the question.
+
+## User guide
+
+1. Sign in to FlowBot and open **Ask Sidekick** from the launcher.
+2. Ask naturally, in English, Hindi or Hinglish. Example: `Mere grocery store ke liye WhatsApp bot bana, categories, catalog, cart aur payment flow ke saath.`
+3. Share only business details needed to build the workflow. Never paste passwords, provider tokens or payment keys into chat.
+4. Sidekick reads current schemas/docs, creates an inactive draft, validates it and simulates meaningful paths.
+5. Review the draft in the FlowBot builder. Configure provider credentials in secure FlowBot settings, connect a test number, test again and activate manually.
+6. For existing bots, Sidekick inspects the current flow, explains the proposed edit and waits for confirmation before saving.
+
+## Current FlowBot feature map
+
+- **Visual workflow builder:** deterministic flow engine; normal automation does not require AI.
+- **AI Builder / AI Reply / AI Takeover:** optional AI capabilities. Read the current live block catalog for exact fields and safety settings.
+- **WhatsApp Mini Store:** Store Catalog and Cart blocks; up to 3 products per Store Catalog block, one image per product; multiple catalogs share a customer cart.
+- **AI Shopping Assistant:** FlowBot-managed Groq recommendation assistant grounded in configured Store Catalog products; it adds selected products to the shared cart and does not check live inventory or invent products/prices. Read the live MCP integration reference for current batch limits.
+- **Order & Billing:** up to 100 products per list, separate customer-facing `priceShown` and billing `priceUsed`, combined itemised bill.
+- **Shopify Admin:** separate OAuth integration. MCP can inspect connected stores and synced product cache; Simulator allows cached List/Search only. No Storefront cart/checkout or inventory writes.
+- **Payments:** Payment Gateway uses the merchant's own Razorpay/Stripe settings; secrets stay in FlowBot. Payment Link is a static URL and does not verify payment.
+- **WhatsApp providers:** Meta Cloud API, Twilio, Green API, Whapi.cloud and Whinta. Provider support for interactive message formats can vary.
+- **Instagram:** not currently an available FlowBot channel or MCP integration. Do not promise it as supported.
+
+The current feature catalog and docs are served live through MCP, so this summary is orientation only and may not contain every block.
 
 ## Local development
 
 1. Use Node.js 20+.
 2. Run `npm install`.
-3. Create the D1 database and apply migrations:
+3. Create D1 and apply migrations:
    `npx wrangler d1 create flowbot-sidekick`
    `npx wrangler d1 migrations apply flowbot-sidekick --local`
 4. Copy `.env.example` to `.dev.vars` and set local secrets.
@@ -58,23 +83,21 @@ Assertions should expire within 60 seconds. The Worker validates the signature a
 
 1. Create a D1 database named `flowbot-sidekick` and put its ID in `wrangler.toml`.
 2. Apply migrations: `npx wrangler d1 migrations apply flowbot-sidekick`.
-3. Configure secrets using `wrangler secret put SIDECAR_SERVICE_SECRET` and `wrangler secret put GITHUB_WEBHOOK_SECRET`.
+3. Set `SIDECAR_SERVICE_SECRET` and `GITHUB_WEBHOOK_SECRET` using `wrangler secret put`.
 4. Deploy with `npm run deploy`.
-5. Add a push-only webhook in the FlowBot GitHub repository:
-   - Payload URL: `https://<worker-domain>/webhooks/github`
-   - Content type: `application/json`
-   - Secret: the configured `GITHUB_WEBHOOK_SECRET`
+5. Configure a push-only GitHub webhook in `Aditya-132/flowbot`:
+   - URL: `https://<worker-domain>/webhooks/github`
+   - Secret: `GITHUB_WEBHOOK_SECRET`
+   - Events: Pushes
    - Branch: `main` (the handler ignores other refs).
+6. Configure FlowBot Vercel with `SIDEKICK_WORKER_URL` and the same `SIDECAR_SERVICE_SECRET`.
 
-Do not deploy until the D1 database ID, secrets and FlowBot gateway are configured.
+## Verify knowledge freshness
 
-## Known integration gaps
-
-- The FlowBot-side Vercel gateway and per-user delegated-token handoff are not implemented in this repository.
-- FlowBot MCP already provides source-backed documentation, block catalog, graph validation and safe simulation. Sidekick should prefer those live tools over stale indexed copies.
-- Production execution logs are not currently exposed through the MCP tools inspected for this integration. Error Doctor can explain source-backed block behavior and simulator/validation failures; production trace diagnosis needs a scoped, sanitized FlowBot execution-trace API/tool.
-- Editing must be protected by a server-enforced confirmation/preview protocol before it is enabled for end users. The current agent policy is a scaffold, not a complete approval system.
-- FTS5 is the initial no-vector-cost retrieval path. Embeddings/vector search are not required for the first version.
+- `GET /health` returns the last indexed commit and sync error.
+- Authenticated `GET /v1/knowledge/status` returns indexed commit and file count.
+- After a FlowBot main-branch push, confirm the indexed commit matches the pushed commit.
+- If indexing fails, inspect Worker logs and `last_error`, then retry after correcting the issue.
 
 ## Commands
 
