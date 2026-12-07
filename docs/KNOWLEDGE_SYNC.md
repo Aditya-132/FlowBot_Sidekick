@@ -1,0 +1,1 @@
+See README and docs/FLOWBOT_INTEGRATION.md for the live MCP-first knowledge contract, indexed sources, webhook setup, freshness checks and troubleshooting.
