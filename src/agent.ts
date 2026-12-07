@@ -178,7 +178,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         continue;
       }
       toolsUsed.push(call.tool);
-      const toolText = (result.content || []).map((item: any) => item.type === "text" ? item.text : "").filter(Boolean).join("\n").slice(0, 14000);
+      const maxToolChars = ["get_flowbot_knowledge", "get_block_reference", "get_flowbot_doc"].includes(call.tool) ? 26000 : 14000;\n      const toolText = (result.content || []).map((item: any) => item.type === "text" ? item.text : "").filter(Boolean).join("\n").slice(0, maxToolChars);
       messages.push({ role: "assistant", content: modelText });
       messages.push({ role: "user", content: `Result from ${call.tool} (isError=${Boolean(result.isError)}):\n${toolText}\nContinue. If another tool is required, return one JSON tool-call object; otherwise answer the user in their language. If an error occurred, explain it and do not claim success.` });
     }
