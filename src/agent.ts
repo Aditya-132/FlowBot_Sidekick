@@ -69,7 +69,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
       input.page ? `Current page: ${input.page}` : "",
       input.flowId ? `Selected flow ID: ${input.flowId}` : "",
       input.selectedBlockId ? `Selected block ID: ${input.selectedBlockId}` : "",
-    ].filter(Boolean).join("\\n");
+    ].filter(Boolean).join("\n");
 
     const history = (input.history || []).slice(-5).map(x => ({
       role: x.role === "tool" ? "assistant" : x.role,
@@ -86,9 +86,9 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
     const messages: Array<{ role: string; content: string }> = [
       {
         role: "system",
-        content: TOOL_POLICY + "\\n\\nUSER CONTEXT:\\n" + context +
-          "\\n\\nAVAILABLE LIVE MCP TOOLS (dynamically discovered for this user):\\n" + JSON.stringify(toolDescriptions) +
-          (tools.tools.length ? "" : "\\n\\nIMPORTANT: Live FlowBot MCP tools are unavailable. You may answer general questions and use indexed documentation as secondary context, but do not claim to create, inspect, validate or modify bots. Do not invent FlowBot-specific UI paths or capabilities."),
+        content: TOOL_POLICY + "\n\nUSER CONTEXT:\n" + context +
+          "\n\nAVAILABLE LIVE MCP TOOLS (dynamically discovered for this user):\n" + JSON.stringify(toolDescriptions) +
+          (tools.tools.length ? "" : "\n\nIMPORTANT: Live FlowBot MCP tools are unavailable. You may answer general questions and use indexed documentation as secondary context, but do not claim to create, inspect, validate or modify bots. Do not invent FlowBot-specific UI paths or capabilities."),
       },
       ...history,
       { role: "user", content: input.message },
@@ -142,8 +142,8 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         }
         let knowledge = "";
         try {
-          const recentUserContext = history.filter(x => x.role === "user").slice(-3).map(x => x.content).join("\\n");
-          knowledge = await buildKnowledgeContext(env, `${recentUserContext}\\n${input.message}\\n${query}`);
+          const recentUserContext = history.filter(x => x.role === "user").slice(-3).map(x => x.content).join("\n");
+          knowledge = await buildKnowledgeContext(env, `${recentUserContext}\n${input.message}\n${query}`);
         } catch (error) {
           console.warn("Optional indexed FlowBot knowledge search failed", { error: error instanceof Error ? error.message : String(error) });
         }
@@ -152,7 +152,7 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         messages.push({
           role: "user",
           content: knowledge
-            ? `Indexed FlowBot repository context for "${query}":\\n${knowledge}\\nUse this only as secondary evidence. Live MCP results and docs take precedence. Continue in the user's language.`
+            ? `Indexed FlowBot repository context for "${query}":\n${knowledge}\nUse this only as secondary evidence. Live MCP results and docs take precedence. Continue in the user's language.`
             : `No matching indexed repository context was found for "${query}". Continue using verified live MCP results and general knowledge; do not invent FlowBot-specific settings or UI paths. Answer in the user's language.`,
         });
         continue;
@@ -178,9 +178,9 @@ export async function runAgent(env: Env, auth: AuthContext, input: {
         continue;
       }
       toolsUsed.push(call.tool);
-      const toolText = (result.content || []).map((item: any) => item.type === "text" ? item.text : "").filter(Boolean).join("\\n").slice(0, 14000);
+      const toolText = (result.content || []).map((item: any) => item.type === "text" ? item.text : "").filter(Boolean).join("\n").slice(0, 14000);
       messages.push({ role: "assistant", content: modelText });
-      messages.push({ role: "user", content: `Result from ${call.tool} (isError=${Boolean(result.isError)}):\\n${toolText}\\nContinue. If another tool is required, return one JSON tool-call object; otherwise answer the user in their language. If an error occurred, explain it and do not claim success.` });
+      messages.push({ role: "user", content: `Result from ${call.tool} (isError=${Boolean(result.isError)}):\n${toolText}\nContinue. If another tool is required, return one JSON tool-call object; otherwise answer the user in their language. If an error occurred, explain it and do not claim success.` });
     }
 
     return { reply: "I reached the safe tool-call limit before finishing. No further actions were taken; please ask me to continue.", toolsUsed, docsUsed };
@@ -201,14 +201,14 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
 }
 
 function looksLikeToolCall(text: string): boolean {
-  return /<tool_call>|<\\/?tool_call>|\\b(?:get_bot|create_bot|update_bot|validate_bot|search_flowbot_knowledge|get_flowbot_knowledge)\\s*\\(/i.test(text);
+  return /<tool_call>|<\/?tool_call>|\b(?:get_bot|create_bot|update_bot|validate_bot|search_flowbot_knowledge|get_flowbot_knowledge)\s*\(/i.test(text);
 }
 function safeUserReply(text: string): string {
-  return looksLikeToolCall(text) ? "I couldn’t process that request correctly. Please try again in a moment." : text.replace(/<\\/?tool_call>/gi, "").trim();
+  return looksLikeToolCall(text) ? "I couldn’t process that request correctly. Please try again in a moment." : text.replace(/<\/?tool_call>/gi, "").trim();
 }
 function parseToolCall(text: string): ToolCall | null {
-  const cleaned = text.trim().replace(/<\\/?tool_call>/gi, "").replace(/^\\`\\`\\`(?:json)?/i, "").replace(/\\`\\`\\`$/i, "").trim();
-  const legacy = cleaned.match(/^\\(?\\s*([A-Za-z_][\\w.-]*)\\s*(\\{[\\s\\S]*\\})\\s*\\)?$/);
+  const cleaned = text.trim().replace(/<\/?tool_call>/gi, "").replace(/^\`\`\`(?:json)?/i, "").replace(/\`\`\`$/i, "").trim();
+  const legacy = cleaned.match(/^\(?\s*([A-Za-z_][\w.-]*)\s*(\{[\s\S]*\})\s*\)?$/);
   const candidates = legacy ? [JSON.stringify({ name: legacy[1], arguments: safeParseObject(legacy[2]) }), cleaned] : [cleaned];
   for (const candidate of candidates) {
     const start = candidate.indexOf("{"), end = candidate.lastIndexOf("}");
@@ -235,6 +235,6 @@ function extractModelText(value: unknown): string {
   if (typeof result.output_text === "string") return result.output_text.trim();
   const choice = result.choices?.[0], content = choice?.message?.content ?? choice?.text ?? result.content;
   if (typeof content === "string") return content.trim();
-  if (Array.isArray(content)) return content.map((part: any) => typeof part === "string" ? part : part && typeof part.text === "string" ? part.text : "").filter(Boolean).join("\\n").trim();
+  if (Array.isArray(content)) return content.map((part: any) => typeof part === "string" ? part : part && typeof part.text === "string" ? part.text : "").filter(Boolean).join("\n").trim();
   return "";
 }
