@@ -1,34 +1,22 @@
 # FlowBot Integration Contract
 
-This document is the contract for the later UI/API work in the FlowBot repository. Do not implement the Sidekick UI here.
+This repository owns the Sidekick agent service and knowledge index. FlowBot owns the launcher, authenticated Vercel gateway, account authorization and workflow preview/approval UI.
 
-## Required Vercel gateway
+## Request and authorization contract
 
-The browser calls the existing FlowBot backend, not the Cloudflare Worker directly.
+The browser calls the same-origin FlowBot endpoint `POST /api/sidekick/chat`, never the Cloudflare Worker directly. The FlowBot backend authenticates the user's normal session, resolves that user's own MCP access and signs a short-lived assertion:
 
-Suggested endpoint:
-- `POST /api/sidekick/chat`
-
-The FlowBot backend must:
-1. Require the existing FlowBot session authentication.
-2. Resolve the current user's own OAuth/MCP access token. The current MCP implementation scopes each token to one FlowBot account.
-3. Create a short-lived HMAC assertion using the shared secret.
-4. Forward message, bounded conversation history and safe editor context to the Worker.
-5. Return the Worker response without exposing the delegated MCP token or service secret.
-
-Assertion payload:
 ```json
 {
   "sub": "<FlowBot user id>",
   "exp": 1893456000,
-  "flowbotAccessToken": "<short-lived user-scoped fbo_ OAuth access token>"
+  "flowbotAccessToken": "<user-scoped FlowBot OAuth access token>"
 }
 ```
 
-Signature:
-`base64url(JSON payload) + "." + base64url(HMAC-SHA256(secret, encodedPayload))`
+Signature: `base64url(JSON payload) + "." + base64url(HMAC-SHA256(secret, encodedPayload))`.
 
-Use a maximum assertion lifetime of 60 seconds. Prefer a nonce/request ID if replay protection is added. Never accept a user ID or MCP token from an untrusted browser field.
+Assertions must expire within 60 seconds. Never accept a user ID or MCP token from an untrusted browser field. Never use a shared user token. The browser must never receive the assertion, MCP access token or service secret.
 
 ## Chat request
 
@@ -42,14 +30,38 @@ Use a maximum assertion lifetime of 60 seconds. Prefer a nonce/request ID if rep
 }
 ```
 
-## Future UI contract
+The Worker dynamically calls `listTools()` on FlowBot MCP for each chat request. The current MCP tool list and schemas are passed to the agent; do not hard-code a partial tool list. This provides access to all tools exposed by MCP for the authenticated user, subject to the Sidekick safety policy and MCP ownership checks.
 
-FlowBot owns the floating Sidekick launcher and panel. It sends only necessary context: page, selected flow ID, selected block ID/type and execution ID. FlowBot owns workflow preview/approval UI. The agent must not bypass FlowBot's existing ownership checks.
+## Required agent behavior
 
-## Required follow-up FlowBot work
+- For every FlowBot-specific question or workflow request, call live `get_flowbot_knowledge` first.
+- Use live `get_block_reference`, `get_workflow_rules`, `get_integration_reference`, `get_block_details`, `search_blocks`, `search_flowbot_docs` and `get_flowbot_doc` as needed.
+- Use D1 indexed docs/source only as secondary implementation context. Live MCP schemas and documentation take precedence.
+- Use the current full MCP tool list; never invent tools, block types, config fields or UI paths.
+- For new bots: construct a complete graph, call `validate_bot`, create an inactive draft and simulate each meaningful path.
+- For existing bots: call `get_bot`, preserve unrelated configuration, present the proposed change and wait for explicit confirmation before `update_bot`.
+- Keep all user-facing responses free of internal tool syntax, JSON payloads and secrets.
 
-- Implement an authenticated Vercel gateway to the Worker.
-- Provide delegated user-scoped MCP access token resolution. If no reusable access token is available, add a narrowly scoped token exchange or backend-to-backend MCP authorization path; do not use a shared user token.
-- Add Sidekick UI inside the existing FlowBot frontend.
-- Add a sanitized execution-trace read tool/API for production Error Doctor.
-- Add version-aware update/rollback semantics to MCP update_bot if not already guaranteed by the persistence layer.
+## Safety boundary
+
+Sidekick may explain FlowBot, create inactive drafts, validate graphs and run safe simulations. It must not activate bots, send live WhatsApp messages, execute live Shopify writes, change provider credentials or expose secrets. Shopify Simulator supports cached List/Search Products only; other Shopify actions are blocked in simulation.
+
+## Knowledge sync
+
+The Worker accepts signed GitHub push webhooks for `Aditya-132/flowbot` on `refs/heads/main`. It indexes:
+- `README.md`, `MCP.md`, `DEPLOY.md`, `llms.txt` and `llms-full.txt`
+- `backend/docs.js`, `backend/block-catalog.js`, `backend/assistant.js`, `backend/engine.js`
+- `backend/plugins/mcp/**`
+- Markdown documentation under `docs/`
+
+The index contains product docs and source only. It is not a live store of customer bots, credentials, orders or conversations. Account data must be read through the authenticated MCP tools.
+
+## Deployment and verification
+
+1. Set Cloudflare Worker secrets: `SIDECAR_SERVICE_SECRET` and `GITHUB_WEBHOOK_SECRET`.
+2. Set FlowBot Vercel server-side env vars: `SIDEKICK_WORKER_URL` and the matching `SIDECAR_SERVICE_SECRET`.
+3. Configure a push webhook on the FlowBot repository with the matching secret and Push events.
+4. Deploy the Worker and FlowBot gateway.
+5. Verify `GET /health` and authenticated `GET /v1/knowledge/status` show the latest FlowBot main commit and indexed file count.
+6. Test documentation Q&A, block explanation, new-bot draft creation, validation, simulation and existing-bot edit confirmation.
+7. Confirm browser responses contain no MCP token, signed assertion or service secret.
