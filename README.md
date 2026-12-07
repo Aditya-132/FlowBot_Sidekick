@@ -60,7 +60,7 @@ For FlowBot-specific requests, Sidekick should call `get_flowbot_knowledge` firs
 - **Visual workflow builder:** deterministic flow engine; normal automation does not require AI.
 - **AI Builder / AI Reply / AI Takeover:** optional AI capabilities. Read the current live block catalog for exact fields and safety settings.
 - **WhatsApp Mini Store:** Store Catalog and Cart blocks; up to 3 products per Store Catalog block, one image per product; multiple catalogs share a customer cart.
-- **AI Shopping Assistant:** FlowBot-managed Groq recommendation assistant grounded in configured Store Catalog products; it adds selected products to the shared cart and does not check live inventory or invent products/prices. Read the live MCP integration reference for current batch limits.
+- **AI Shopping Assistant:** FlowBot-managed Groq recommendation assistant grounded in configured Store Catalog products; it adds selected products to the shared cart with no global three-product recommendation cap; each Store Catalog block still holds at most 3 configured products. It does not check live inventory or invent products/prices. Product cards are shown image → name/price → description → specifications → Add to Cart, one product at a time.
 - **Order & Billing:** up to 100 products per list, separate customer-facing `priceShown` and billing `priceUsed`, combined itemised bill.
 - **Shopify Admin:** separate OAuth integration. MCP can inspect connected stores and synced product cache; Simulator allows cached List/Search only. No Storefront cart/checkout or inventory writes.
 - **Payments:** Payment Gateway uses the merchant's own Razorpay/Stripe settings; secrets stay in FlowBot. Payment Link is a static URL and does not verify payment.
