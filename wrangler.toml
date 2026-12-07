@@ -9,7 +9,7 @@ APP_ENV = "production"
 FLOWBOT_MCP_URL = "https://flochatbot.com/mcp"
 LLM_MODEL = "@cf/ibm-granite/granite-4.0-h-micro"
 EMBEDDING_MODEL = "@cf/baai/bge-small-en-v1.5"
-MAX_TOOL_ROUNDS = "5"
+MAX_TOOL_ROUNDS = "6"
 MAX_CONTEXT_CHARS = "18000"
 
 [ai]
